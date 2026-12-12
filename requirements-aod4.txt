@@ -1,0 +1,9 @@
+-r requirements.txt
+scipy==1.18.1
+scikit-learn==1.10.0
+PyYAML==6.0.4
+torch==2.15.0
+torchvision==0.29.2
+ultralytics==8.3.228
+pytorch-fid==0.3.0
+threadpoolctl==3.8.0

@@ -9,7 +9,13 @@ __pycache__/
 .DS_Store
 Thumbs.db
 /.docs/
+/docs/AOD4_NIKITA.md
 /data/raw/
+/AOD 4.zip
+/aod_ready/
+/aod_runs/
+/rureviews_results/
+/dataset_archives/
 .label-studio-token
 review_to_labelstudio.py
 *~
