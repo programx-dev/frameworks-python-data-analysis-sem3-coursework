@@ -76,6 +76,7 @@ def aod4():
         sources.append(dict(
             task, accepted_by_boxes=sid in accepted,
             requires_human_review=meta.get("requires_human_review", ""),
+            human_reviewed=meta.get("human_reviewed", ""),
             annotation_origin=meta.get("annotation_origin", ""),
         ))
         if sid in accepted and meta.get("requires_human_review"):
@@ -84,6 +85,7 @@ def aod4():
     pending_ids = ", ".join(map(str, pending))
     if len(pending) > 1 and pending[-1] - pending[0] + 1 == len(pending):
         pending_ids = f"{pending[0]}–{pending[-1]}"
+    review_note = (f"Ожидают проверки: {pending_ids}." if pending else "Нет снимков с открытым запросом проверки.")
     groups = {}
     for row in real:
         group, fold = row["group"], row["fold"]
@@ -127,13 +129,13 @@ def aod4():
   рамки COCO переведены в YOLO. В real_split.csv указаны исходное имя, SHA-256
   исходного файла, группа и номер фолда. Нулевой фолд оставлен для теста.
 * H — автоматический отбор по совпадению классов, числа и расположения рамок.
-  В него вошли {len(human)} из {len(audit)} фотографий. Из них {len(pending)} требуют подтверждения
-  человеком (sample_id {pending_ids}). Они входят в списки H. Ещё {len(audit) - len(human)} снимков
+  В него вошли {len(human)} из {len(audit)} фотографий. {review_note}
+  Ещё {len(audit) - len(human)} снимков
   исключены из-за расхождений в разметке. Причины указаны в manual_audit.csv.
   К имени файла добавлен префикс H_, координаты совпавших рамок усреднены.
   В manual_sources.csv для каждого sample_id приведены источник, автор и лицензия.
   Столбец accepted_by_boxes показывает только результат автоматического отбора.
-  Поля requires_human_review и annotation_origin перенесены из meta в экспорте
+  Поля requires_human_review, human_reviewed и annotation_origin перенесены из meta в экспорте
   Никиты. Пустое поле означает отсутствие записи в исходных метаданных.
   Исходные ответы Егора Белехова и Никиты Смирнова находятся в data/annotations,
   задания Label Studio — в data/tasks. В заданиях сохранены пути к оригиналам проекта.
@@ -149,7 +151,7 @@ def aod4():
         "README.md": description.encode(),
         "aod_ready/manual_sources.csv": table(
             sources, "sample_id file_name author source_url license image_sha256 "
-            "accepted_by_boxes requires_human_review annotation_origin",
+            "accepted_by_boxes requires_human_review human_reviewed annotation_origin",
         ),
     }
 
