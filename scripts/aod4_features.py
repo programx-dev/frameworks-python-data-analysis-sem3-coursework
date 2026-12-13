@@ -47,6 +47,10 @@ def inception():
 
 def read_rgb(path):
     with Image.open(path) as image:
+        # Большие JPEG декодируем в уменьшенном виде до перевода в float32.
+        if max(image.size) > 1600:
+            image.draft("RGB", (400, 400))
+            image.thumbnail((1024, 1024))
         return np.array(image.convert("RGB"))
 
 
@@ -58,6 +62,8 @@ def resize(rgb):
 def cache_key(paths):
     digest = hashlib.sha256(WEIGHTS_SHA256.encode())
     for path in paths:
+        if path.name.startswith("H_"):
+            digest.update(b"draft-1024")
         digest.update(path.name.encode())
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()
@@ -74,7 +80,7 @@ def extract(ids, batch_size=12):
     previous_threads = torch.get_num_threads()
     try:
         torch.set_num_threads(min(previous_threads, 6))
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=1) as pool:
             for start in range(0, len(paths), 240):
                 block = paths[start:start + 240]
                 target = cache / f"{cache_key(block)}.npy"

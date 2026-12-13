@@ -94,7 +94,7 @@ def aod4():
     for fold in range(6):
         tag = f"fold{fold}" if fold else "final"
         parts = {}
-        for role in ("R", "H", "S", "C", "eval"):
+        for role in ("R", "H", "S", "C", "eval", "small_R", "small_S"):
             path = READY / "lists" / f"{tag}_{role}.txt"
             files.append(path)
             ids = path.read_text(encoding="utf-8").splitlines()
@@ -106,6 +106,9 @@ def aod4():
         check(parts["eval"] == {k for k, n in folds.items() if n == fold}, f"{tag} — неверная проверка")
         check(parts["H"] == human, f"{tag} — проверьте ручную разметку")
         check(parts["C"] <= parts["S"] and len(parts["C"]) == len(human), f"{tag} — неверный контроль")
+        check(parts["small_R"] <= train and len(parts["small_R"]) == 200, f"{tag} — малая выборка")
+        check(len(parts["small_S"]) == len(human) and
+              {parents[k] for k in parts["small_S"]} <= parts["small_R"], f"{tag} — источники малой серии")
         check({parents[k] for k in parts["S"]} <= train, f"{tag} — утечка через аугментацию")
     check(selected == set(folds) | human | set(parents), "Списки AOD-4 расходятся с таблицами")
     for key in sorted(selected):
@@ -134,13 +137,13 @@ def aod4():
   Никиты. Пустое поле означает отсутствие записи в исходных метаданных.
   Исходные ответы Егора Белехова и Никиты Смирнова находятся в data/annotations,
   задания Label Studio — в data/tasks. В заданиях сохранены пути к оригиналам проекта.
-* S — {len(synthetic)} разных аугментаций R. В synthetic.csv записаны родитель и seed.
-  Применялись отражение, уменьшение со сдвигом, изменения цвета, размытие и шум.
+* S — {len(synthetic)} сцен для всех разбиений вместе. В synthetic.csv записаны источник и seed.
+  Один объект с фотографии помещается на процедурно созданное небо.
 
-Для каждого из пяти фолдов и финального обучения используйте его файлы из lists.
-Варианты обучения получаются объединением списков R, R+H, R+S, R+H+S или R+C.
-C — часть S размером с H. Файл eval содержит валидацию для фолда или итоговый тест
-для final. Списки разных фолдов пересекаются, объединять их для обучения нельзя.
+В lists для каждого фолда и final берите отдельные списки.
+Малая серия использует small_R и добавки H, small_S или обе сразу.
+Полная серия использует R отдельно и вместе с S. C оставлен для совместимости.
+Файл eval содержит валидацию для фолда или тест для final. Списки фолдов пересекаются.
 """
     return files, {
         "README.md": description.encode(),
