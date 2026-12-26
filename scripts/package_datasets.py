@@ -12,10 +12,10 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 if __package__:
     from .prepare_annotation_tasks import indexed
-    from .prepare_rureviews import DATA, annotations, normalize
+    from .prepare_rureviews import DATA, annotations, normalize, training_additions
 else:
     from prepare_annotation_tasks import indexed
-    from prepare_rureviews import DATA, annotations, normalize
+    from prepare_rureviews import DATA, annotations, normalize, training_additions
 
 
 ROOT = DATA.parent
@@ -53,6 +53,26 @@ def task_files(kind):
     return files, [row["data"] for row in json.loads(tasks.read_text(encoding="utf-8"))]
 
 
+def check_scenes(parents):
+    """Проверить банк один раз, даже если сцена используется в нескольких фолдах."""
+    from PIL import Image
+
+    labels = READY / "labels"
+    for key, parent in parents.items():
+        with Image.open(READY / "images" / f"{key}.jpg") as image:
+            check(image.format == "JPEG" and image.size == (320, 320), f"{key}: ожидается JPEG 320×320")
+            image.load()
+        lines = (labels / f"{key}.txt").read_text(encoding="utf-8").splitlines()
+        check(len(lines) == 1 and len(lines[0].split()) == 5, f"{key}: нужна одна рамка YOLO")
+        cls, *coords = lines[0].split()
+        x, y, w, h = map(float, coords)
+        check(0 < w <= 1 and 0 < h <= 1 and w / 2 <= x <= 1 - w / 2 and h / 2 <= y <= 1 - h / 2,
+              f"{key}: некорректная рамка {lines[0]}")
+        source = (labels / f"{parent}.txt").read_text(encoding="utf-8").splitlines()
+        check(cls in {"0", "1"} and any(row.split()[:1] == [cls] for row in source),
+              f"{key}: класс {cls} отсутствует на исходном кадре {parent}")
+
+
 def aod4():
     files, tasks = task_files("image")
     files.extend(READY / name for name in ("real_split.csv", "synthetic.csv", "manual_audit.csv"))
@@ -64,6 +84,8 @@ def aod4():
     human = {"H_" + Path(row["file"]).stem for row in audit if row["accepted"] == "True"}
     check(len(folds) == len(real) == len({row["sha"] for row in real}), "Повтор кадра AOD-4")
     check(len(parents) == len(synthetic), "Повтор ID в synthetic.csv")
+    check(len(human) == 97, "Ожидалось 97 согласованных фотографий H")
+    check(set(parents.values()) <= set(folds), "Неизвестный источник в synthetic.csv")
     names = {str(t["sample_id"]): t["file_name"] for t in tasks}
     check(names == {r["sample_id"]: r["file"] for r in audit}, "Аудит и задания не совпадают")
     nikita = indexed("image", "nikita")
@@ -107,15 +129,18 @@ def aod4():
         check(parts["R"] == train, f"{tag} — неверный состав обучения")
         check(parts["eval"] == {k for k, n in folds.items() if n == fold}, f"{tag} — неверная проверка")
         check(parts["H"] == human, f"{tag} — проверьте ручную разметку")
+        check(len(parts["S"]) == 3000 and parts["S"] <= parents.keys(),
+              f"{tag} — ожидается 3 000 сцен из synthetic.csv")
         check(parts["C"] <= parts["S"] and len(parts["C"]) == len(human), f"{tag} — неверный контроль")
         check(parts["small_R"] <= train and len(parts["small_R"]) == 200, f"{tag} — малая выборка")
-        check(len(parts["small_S"]) == len(human) and
+        check(len(parts["small_S"]) == len(human) and parts["small_S"] <= parents.keys() and
               {parents[k] for k in parts["small_S"]} <= parts["small_R"], f"{tag} — источники малой серии")
         check({parents[k] for k in parts["S"]} <= train, f"{tag} — утечка через аугментацию")
     check(selected == set(folds) | human | set(parents), "Списки AOD-4 расходятся с таблицами")
     for key in sorted(selected):
         check(re.fullmatch(r"[RS]\d+|H_IMG_(BIRD|DRONE)_\d+", key), f"Неизвестный ID {key}")
         files.extend([READY / "images" / f"{key}.jpg", READY / "labels" / f"{key}.txt"])
+    check_scenes(parents)
 
     description = f"""# AOD-4. Детекция птиц и дронов
 
@@ -140,11 +165,11 @@ def aod4():
   Исходные ответы Егора Белехова и Никиты Смирнова находятся в data/annotations,
   задания Label Studio — в data/tasks. В заданиях сохранены пути к оригиналам проекта.
 * S — {len(synthetic)} сцен для всех разбиений вместе. В synthetic.csv записаны источник и seed.
-  Один объект с фотографии помещается на процедурно созданное небо.
+  На каждой сцене 320 × 320 одна рамка. Класс объекта сохранён с исходной фотографии.
 
 В lists для каждого фолда и final берите отдельные списки.
-Малая серия использует small_R и добавки H, small_S или обе сразу.
-Полная серия использует R отдельно и вместе с S. C оставлен для совместимости.
+Малая серия использует 200 кадров small_R и добавки H, small_S по 97 кадров или обе сразу.
+Полная серия использует R отдельно и вместе с 3 000 сцен S. C оставлен для совместимости.
 Файл eval содержит валидацию для фолда или тест для final. Списки фолдов пересекаются.
 """
     return files, {
@@ -185,8 +210,7 @@ def rureviews():
     control = [row["id"] for row in read_csv(RESULTS / "control_ids.csv")]
     check(len(set(control)) == len(control) == len(manual), "Обновите control_ids.csv после изменения разметки")
     by_id = {row["id"]: row for row in synthetic}
-    variants = {"R": [], "R+H": manual, "R+S": synthetic, "R+H+S": manual + synthetic,
-                "R+S_control": [by_id[key] for key in control]}
+    variants = training_additions(manual, synthetic, [by_id[key] for key in control])
     base = {row["id"]: row for row in real}
     splits = read_csv(RESULTS / "splits.csv")
     dev = {row["id"] for row in splits if row["split"] == "test" and row["role"] == "train"}
@@ -214,7 +238,9 @@ def rureviews():
             validation.extend(evaluation)
         generated[f"eval/{tag}.csv"] = table([base[key] for key in evaluation], "id text label")
         for name, additions in variants.items():
-            training = [base[key] for key in train] + additions
+            training = [base[key] for key in train]
+            for group in additions:
+                training.extend(group)
             generated[f"train/{tag}/{name}.csv"] = table(training, "id text label")
     check(sorted(validation) == sorted(dev), "Нарушена кросс-валидация RuReviews")
 
@@ -233,10 +259,11 @@ def rureviews():
   в data/tasks — задания без ответов, в data/reviews — те же задания по одному.
   В manual_audit.csv сохранены все пары оценок.
 * S — {len(synthetic)} синтетических отзывов. В synthetic_reviews_mix.csv указаны
-  исходные партии и ID. Вариант R+S_control использует только строки из control_ids.csv.
+  исходные партии и ID. В R+S_control и R+H+S_control входят одни и те же
+  {len(control)} синтетических отзывов из control_ids.csv.
 * holdout — {len(holdout)} других отзывов RuReviews для дополнительной проверки.
 
-Пять вариантов обучения для каждого фолда и финального запуска находятся в train.
+Шесть вариантов обучения для каждого фолда и финального запуска находятся в train.
 Одинаковые для всех вариантов проверочные выборки лежат в eval. В splits.csv
 итоговому запуску final соответствует split=test. Дополнительная проверка
 находится в data/rureviews/holdout.csv. В data/rureviews/README.md описан отбор

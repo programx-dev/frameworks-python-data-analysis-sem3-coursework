@@ -17,6 +17,18 @@ RAW = DATA / "raw/rureviews/women-clothing-accessories.3-class.balanced.csv"
 LABELS = ("positive", "neutral", "negative")
 
 
+def training_additions(manual, synthetic, control):
+    """Группы отзывов, добавляемые к R в обучении, анализе и архиве."""
+    return {
+        "R": (),
+        "R+H": (manual,),
+        "R+S_control": (control,),
+        "R+H+S_control": (manual, control),
+        "R+S": (synthetic,),
+        "R+H+S": (manual, synthetic),
+    }
+
+
 def normalize(text):
     text = unicodedata.normalize("NFKC", text).casefold().replace("ё", "е")
     return " ".join(re.findall(r"\w+", text))
