@@ -1,0 +1,8 @@
+{
+  "imgsz": 320,
+  "batch": 16,
+  "epochs": 36,
+  "workers": 2,
+  "amp": false,
+  "device": "0"
+}

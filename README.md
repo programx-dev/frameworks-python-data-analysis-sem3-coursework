@@ -6,11 +6,39 @@
 - Смирнов Никита — AOD-4, изображения.
 - Белехов Егор — RuReviews, тексты.
 
+## Ноутбуки
+
+- [AOD-4](notebooks/aod4) — [EDA исходных фотографий](notebooks/aod4/EDA_AOD4.ipynb)
+  и [EDA новой синтетической партии](notebooks/aod4/EDA_AOD4_Synthetic.ipynb).
+  Текущие списки для шести сценариев сохранены в локальной папке `aod_ready/scenarios/`.
+  Их формирует [prepare_aod4_scenarios.py](scripts/prepare_aod4_scenarios.py)
+  из готового разбиения, меток YOLO и манифеста полной партии синтетики.
+- [AOD-4 / previous](notebooks/aod4/previous) — подготовка и анализ предыдущего набора
+  и сохранённые результаты ранних запусков YOLO11n и YOLO26n.
+- [RuReviews](notebooks/rureviews) — анализ исходных отзывов, анализ пополнения и обучение
+  текстовых моделей.
+
+## Текущая серия YOLO26n
+
+[Пилот и расчёт времени](notebooks/aod4/training/00_Pilot.ipynb).
+[Ноутбуки шести сценариев и итогового сравнения](notebooks/aod4/training).
+Общий профиль зафиксирован в `scripts/aod4_training_profile.json`.
+Запуск из корня проекта в WSL с подготовленным CUDA-окружением:
+
+```bash
+.venv-synthesis/bin/python scripts/run_aod4_series.py --run-id yolo26n_12h_v1 --config scripts/aod4_training_profile.json --phase all
+```
+
+Команда сохраняет прогресс в `aod_runs/yolo26n_12h_v1/`. Повтор той же команды
+пропускает завершённые запуски и продолжает прерванный с контрольной точки.
+Для отдельного этапа доступны `--phase cv`, `--phase final` и `--phase test`.
+Сценарии можно выбирать аргументом `--scenario`.
+
 ## Демонстрация AOD-4
 
 Откройте [aod4_demo.html](docs/aod4_demo.html) локально в браузере. Внутри файла есть исходные фотографии, синтетические сцены, эталонные рамки, предсказания и метрики. Обучение и интернет для просмотра не нужны.
-В демонстрации показана полная серия [YOLO11n](notebooks/02_AOD4_Training.ipynb).
-Малая серия [YOLO26n](notebooks/02b_AOD4_YOLO26.ipynb) приведена отдельно.
+В демонстрации показана полная серия [YOLO11n](notebooks/aod4/previous/02_AOD4_Training.ipynb).
+Малая серия [YOLO26n](notebooks/aod4/previous/02b_AOD4_YOLO26.ipynb) приведена отдельно.
 В [AOD4.xlsx](docs/AOD4.xlsx) собраны состав выборок, сравнение изображений и результаты обеих моделей.
 Для показа предсказаний использованы итоговые веса `full_R_S/fit/weights/last.pt`, размер 160, `rect=False`, порог уверенности 0,10 и IoU для NMS 0,70.
 
@@ -18,14 +46,14 @@
 
 - [AOD-4](https://data.mendeley.com/datasets/cd5z895tr2/1): используются классы Bird и Drone.
 - [RuReviews](https://github.com/sismetanin/rureviews).
-- [EDA AOD-4](notebooks/EDA_AOD4.ipynb) и [EDA RuReviews](notebooks/EDA_RuReviews.ipynb)
+- [EDA AOD-4](notebooks/aod4/EDA_AOD4.ipynb) и [EDA RuReviews](notebooks/rureviews/EDA_RuReviews.ipynb)
   содержат анализ исходных датасетов. Для повторного запуска EDA текстов нужен
   полный CSV из RuReviews в `data/raw/rureviews/`. В разделе 7 сопоставлены
   частые слова, характерные пары слов и разнообразие словаря трёх классов.
 
 ## Обучение RuReviews
 
-Откройте [rureviews_training.ipynb](notebooks/rureviews_training.ipynb),
+Откройте [rureviews_training.ipynb](notebooks/rureviews/rureviews_training.ipynb),
 выберите ядро из `.venv` проекта и выполните все ячейки. Обучение идёт на CPU.
 Проверено на Python 3.13. Для установки зависимостей из корня проекта в PowerShell
 выполните следующие команды. Если окружение уже есть, пропустите первую.
@@ -92,7 +120,7 @@ R+H+S_control распознала 108, R+S распознала 94.
 [Книга Excel](docs/RuReviews.xlsx) содержит 10 листов с результатами на
 обоих тестах, проверкой с опечатками, парными сравнениями, анализом классов,
 длины и словаря. Чтобы обновить её, выполните ноутбук обучения и
-[анализ пополнения](notebooks/03_RuReviews_Analysis.ipynb), затем запустите
+[анализ пополнения](notebooks/rureviews/03_RuReviews_Analysis.ipynb), затем запустите
 скрипт из корня проекта. Перед сборкой он сверяет метрики с прогнозами.
 
 ```powershell
@@ -120,7 +148,7 @@ R+H+S_control распознала 108, R+S распознала 94.
 - `model_*.pkl` — шесть пар из векторизатора и обученного классификатора.
   Веса и промежуточные файлы остаются локально.
 
-[Анализ RuReviews](notebooks/03_RuReviews_Analysis.ipynb) сравнивает длину
+[Анализ RuReviews](notebooks/rureviews/03_RuReviews_Analysis.ipynb) сравнивает длину
 текстов, доли классов, частоты слов и разнообразие словаря до и после
 пополнения. На общей карте t-SNE каждый отзыв учтён один раз. Оба теста
 исключены из расчётов. Графики, таблицы и список 38 расхождений разметки
@@ -138,26 +166,29 @@ py -3.13 -m venv .venv
 ```
 
 Выберите `.venv` проекта как ядро Jupyter в VS Code. Ноутбуки можно запускать
-из корня проекта или из `notebooks/`. Для анализа изображений, сборки Excel
+из корня проекта или из папки ноутбука. Для анализа изображений, сборки Excel
 и разбора готовых прогнозов установка Ultralytics не требуется.
 
-### Изображения без обучения
+### Как воспроизвести предыдущий анализ AOD-4
+
+Этот порядок относится к прежнему банку синтетики. Для текущих шести сценариев
+используйте манифест `data/synthetic/aod4/full/metadata.csv` и списки из `aod_ready/scenarios/`.
 
 1. Сохраните [AOD 4.zip](https://data.mendeley.com/datasets/cd5z895tr2/1)
    в `data/raw/`. Подойдёт и распакованный набор в `data/raw/aod4/AOD 4/` с папками
    `Images/` и `Annotations/`. Архив распакуется при первом обращении.
-2. Выполните [EDA_AOD4](notebooks/EDA_AOD4.ipynb). Ноутбук проверяет исходную
+2. Выполните [EDA_AOD4](notebooks/aod4/EDA_AOD4.ipynb). Ноутбук проверяет исходную
    разметку и сравнивает размеры объектов при 160 × 160 и 320 × 320. Для Excel
    нужен файл `aod_runs/analysis/raw_resolution.csv` из раздела 9.
-3. Выполните [01_AOD4_Generation](notebooks/01_AOD4_Generation.ipynb).
-   Из 103 фотографий согласованы 97. Рамки на снимках 37–50 дополнительно проверены
+3. Выполните [01_AOD4_Generation](notebooks/aod4/previous/01_AOD4_Generation.ipynb).
+   В H входят 103 фотографии. Для 97 усреднены рамки, для 27, 35, 68, 69, 73 и 80 после визуальной проверки выбрана разметка Никиты. Старые результаты обучения относятся к 97 фото. Рамки на снимках 37–50 дополнительно проверены
    вручную. В `aod_ready/real_split.csv` указаны пять фолдов по 480 кадров и
    600 тестовых снимков. В `synthetic.csv` записаны источники и начальные значения
    генератора для 3 819 сцен. В каждом `foldN_S.txt` и `final_S.txt` по 3 000 сцен
    с одной рамкой на кадр. Исходник каждой сцены входит в обучение своего разбиения.
    Если уже есть актуальный архив `dataset_archives/AOD-4.zip`, вместо генерации
    извлеките папку `aod_ready/` в корень проекта. Не смешивайте разные версии данных.
-4. Выполните [03_AOD4_Analysis](notebooks/03_AOD4_Analysis.ipynb). В нём
+4. Выполните [03_AOD4_Analysis](notebooks/aod4/previous/03_AOD4_Analysis.ipynb). В нём
    сопоставлены размеры рамок, баланс птиц и дронов, яркость, контраст и положение
    объектов. Приведены сложные кадры и пары исходных и синтетических изображений.
    Для FID и t-SNE используются 2 048 признаков [Inception v3](https://github.com/mseitzer/pytorch-fid).
@@ -179,7 +210,7 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe scripts/aod4_tables.py
 ```
 
-### Серии обучения
+### Предыдущие серии обучения
 
 Для повтора используйте **Linux или WSL**. Оба обучающих ноутбука измеряют память
 через модуль `resource`. В каждой серии использован CPU с четырьмя потоками.
@@ -195,8 +226,8 @@ python3.13 -m venv .venv11
 
 | Ноутбук | Ultralytics | Вход | Оптимизатор | Эпох | Пакет | Серии |
 |---|---|---|---|---:|---:|---|
-| [02, YOLO11n](notebooks/02_AOD4_Training.ipynb) | 8.3.228 | 160 × 160 | SGD, 0,001 | 3 | 16 | малая и полная |
-| [02b, YOLO26n](notebooks/02b_AOD4_YOLO26.ipynb) | 8.4.239 | 320 × 320 | AdamW, 0,002 | 12 | 8 | малая |
+| [02, YOLO11n](notebooks/aod4/previous/02_AOD4_Training.ipynb) | 8.3.228 | 160 × 160 | SGD, 0,001 | 3 | 16 | малая и полная |
+| [02b, YOLO26n](notebooks/aod4/previous/02b_AOD4_YOLO26.ipynb) | 8.4.239 | 320 × 320 | AdamW, 0,002 | 12 | 8 | малая |
 
 В малой серии к 200 снимкам добавлены 97 ручных фотографий, 97 сцен или обе партии.
 В полной серии сравниваются все доступные исходные кадры и те же кадры с 3 000 сцен.

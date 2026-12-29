@@ -69,10 +69,16 @@ def cache_key(paths):
     return digest.hexdigest()
 
 
-@torch.inference_mode()
 def extract(ids, batch_size=12):
     """По одному вектору из 2048 признаков на изображение, в порядке входных ID."""
     paths = [READY / "images" / f"{key}.jpg" for key in ids]
+    return extract_paths(paths, batch_size)
+
+
+@torch.inference_mode()
+def extract_paths(paths, batch_size=12, device="cpu"):
+    """Извлекает признаки для произвольных путей, сохраняя порядок кадров."""
+    device = torch.device(device)
     cache = OUTPUT / "features"
     cache.mkdir(parents=True, exist_ok=True)
     model = None
@@ -83,17 +89,18 @@ def extract(ids, batch_size=12):
         with ThreadPoolExecutor(max_workers=1) as pool:
             for start in range(0, len(paths), 240):
                 block = paths[start:start + 240]
-                target = cache / f"{cache_key(block)}.npy"
+                suffix = "" if device.type == "cpu" else f"-{device.type}"
+                target = cache / f"{cache_key(block)}{suffix}.npy"
                 if target.is_file():
                     features = np.load(target, allow_pickle=False)
                 else:
                     if model is None:
-                        model = inception()
+                        model = inception().to(device)
                     parts = []
                     for i in range(0, len(block), batch_size):
                         decoded = pool.map(read_rgb, block[i:i + batch_size])
                         batch = torch.cat([resize(rgb) for rgb in decoded])
-                        parts.append(model(batch)[0].flatten(1).numpy())
+                        parts.append(model(batch.to(device))[0].flatten(1).cpu().numpy())
                     features = np.concatenate(parts)
                     temp = target.with_suffix(".tmp.npy")
                     np.save(temp, features)

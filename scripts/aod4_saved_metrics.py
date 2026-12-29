@@ -15,7 +15,7 @@ import pandas as pd
 from scipy.stats import t
 
 
-NOTEBOOKS = Path(__file__).resolve().parents[1] / "notebooks"
+NOTEBOOKS = Path(__file__).resolve().parents[1] / "notebooks" / "aod4" / "previous"
 FILES = {"YOLO11n": "02_AOD4_Training.ipynb", "YOLO26n": "02b_AOD4_YOLO26.ipynb"}
 SMALL = {"small_R": 200, "small_R_H": 297, "small_R_S": 297, "small_R_H_S": 394}
 METRICS = ["map50_95", "map50", "precision", "recall"]

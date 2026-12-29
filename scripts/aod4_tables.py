@@ -39,8 +39,8 @@ AREAS = [("area_q25_pct", "25-й процентиль", 19, AREA),
 def read(name):
     path = OUT / f"{name}.csv"
     if not path.is_file():
-        source = "EDA_AOD4" if name == "raw_resolution" else "03_AOD4_Analysis"
-        raise FileNotFoundError(f"Нет {path}. Выполните notebooks/{source}.ipynb")
+        source = "EDA_AOD4" if name == "raw_resolution" else "previous/03_AOD4_Analysis"
+        raise FileNotFoundError(f"Нет {path}. Выполните notebooks/aod4/{source}.ipynb")
     return pd.read_csv(path)
 
 

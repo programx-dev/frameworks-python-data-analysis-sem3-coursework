@@ -21,3 +21,12 @@ Thumbs.db
 .label-studio-token
 review_to_labelstudio.py
 *~
+
+/data/synthetic/aod4/pilot/
+/data/synthetic/aod4/pilot_v2/
+/.venv-synthesis/
+/data/synthetic/aod4/neural_benchmark/
+/data/synthetic/aod4/neural_benchmark_sliced/
+/data/synthetic/aod4/neural_benchmark_standard/
+/data/synthetic/aod4/full/
+/data/synthetic/aod4/.full-*/

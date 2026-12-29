@@ -84,19 +84,20 @@ def aod4():
     human = {"H_" + Path(row["file"]).stem for row in audit if row["accepted"] == "True"}
     check(len(folds) == len(real) == len({row["sha"] for row in real}), "Повтор кадра AOD-4")
     check(len(parents) == len(synthetic), "Повтор ID в synthetic.csv")
-    check(len(human) == 97, "Ожидалось 97 согласованных фотографий H")
+    check(len(human) == 103, "Ожидалось 103 принятых фотографий H")
     check(set(parents.values()) <= set(folds), "Неизвестный источник в synthetic.csv")
     names = {str(t["sample_id"]): t["file_name"] for t in tasks}
     check(names == {r["sample_id"]: r["file"] for r in audit}, "Аудит и задания не совпадают")
     nikita = indexed("image", "nikita")
     accepted = {int(row["sample_id"]) for row in audit if row["accepted"] == "True"}
+    agreed = {int(row["sample_id"]) for row in audit if not row["reason"]}
     sources = []
     pending = []
     for task in tasks:
         sid = task["sample_id"]
         meta = nikita[sid].get("meta", {})
         sources.append(dict(
-            task, accepted_by_boxes=sid in accepted,
+            task, accepted_by_boxes=sid in agreed,
             requires_human_review=meta.get("requires_human_review", ""),
             human_reviewed=meta.get("human_reviewed", ""),
             annotation_origin=meta.get("annotation_origin", ""),
@@ -168,7 +169,7 @@ def aod4():
   На каждой сцене 320 × 320 одна рамка. Класс объекта сохранён с исходной фотографии.
 
 В lists для каждого фолда и final берите отдельные списки.
-Малая серия использует 200 кадров small_R и добавки H, small_S по 97 кадров или обе сразу.
+Малая серия использует 200 кадров small_R и добавки H, small_S по 103 кадра или обе сразу.
 Полная серия использует R отдельно и вместе с 3 000 сцен S. C оставлен для совместимости.
 Файл eval содержит валидацию для фолда или тест для final. Списки фолдов пересекаются.
 """
