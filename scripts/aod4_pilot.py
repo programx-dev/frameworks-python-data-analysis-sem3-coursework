@@ -1,4 +1,4 @@
-"""CPU pilot. Run from repository root after notebook 01, sections 1–3."""
+"""CPU pilot. Run from repository root after preparing the fixed AOD-4 baseline."""
 from pathlib import Path
 import hashlib
 import json

@@ -8,6 +8,7 @@ load_saved_metrics() возвращает сводку, отдельные за�
 import ast
 import json
 from pathlib import Path
+import subprocess
 from xml.etree import ElementTree
 
 import numpy as np
@@ -15,7 +16,8 @@ import pandas as pd
 from scipy.stats import t
 
 
-NOTEBOOKS = Path(__file__).resolve().parents[1] / "notebooks" / "aod4" / "previous"
+ROOT = Path(__file__).resolve().parents[1]
+HISTORICAL_REVISION = "e54839eac4d14f6252e3686908cc5f147ba2a085"
 FILES = {"YOLO11n": "02_AOD4_Training.ipynb", "YOLO26n": "02b_AOD4_YOLO26.ipynb"}
 SMALL = {"small_R": 200, "small_R_H": 297, "small_R_S": 297, "small_R_H_S": 394}
 METRICS = ["map50_95", "map50", "precision", "recall"]
@@ -134,11 +136,16 @@ def _verify(model, runs, summary, params):
     compare("peak_process_MiB", grouped.peak_process_MiB.max(), tol)
 
 
-def load_saved_metrics(notebooks=NOTEBOOKS):
+def load_saved_metrics(notebooks=None):
     """Вернуть три DataFrame с исходной точностью таблиц в порядке вариантов обучения."""
     summaries, runs_by_model, parameters = [], [], []
     for model, filename in FILES.items():
-        notebook = json.loads((Path(notebooks) / filename).read_text(encoding="utf-8"))
+        if notebooks is None:
+            snapshot = f"{HISTORICAL_REVISION}:notebooks/aod4/previous/{filename}"
+            content = subprocess.check_output(["git", "show", snapshot], cwd=ROOT)
+        else:
+            content = (Path(notebooks) / filename).read_bytes()
+        notebook = json.loads(content)
         cells = [c for c in notebook["cells"] if c["cell_type"] == "code"]
         if any(o["output_type"] == "error" for c in cells for o in c.get("outputs", [])):
             raise ValueError(f"{filename}: сохранена ошибка выполнения")

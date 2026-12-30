@@ -5,7 +5,6 @@ import csv
 import hashlib
 import io
 import json
-import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
@@ -53,133 +52,89 @@ def task_files(kind):
     return files, [row["data"] for row in json.loads(tasks.read_text(encoding="utf-8"))]
 
 
-def check_scenes(parents):
-    """Проверить банк один раз, даже если сцена используется в нескольких фолдах."""
-    from PIL import Image
-
-    labels = READY / "labels"
-    for key, parent in parents.items():
-        with Image.open(READY / "images" / f"{key}.jpg") as image:
-            check(image.format == "JPEG" and image.size == (320, 320), f"{key}: ожидается JPEG 320×320")
-            image.load()
-        lines = (labels / f"{key}.txt").read_text(encoding="utf-8").splitlines()
-        check(len(lines) == 1 and len(lines[0].split()) == 5, f"{key}: нужна одна рамка YOLO")
-        cls, *coords = lines[0].split()
-        x, y, w, h = map(float, coords)
-        check(0 < w <= 1 and 0 < h <= 1 and w / 2 <= x <= 1 - w / 2 and h / 2 <= y <= 1 - h / 2,
-              f"{key}: некорректная рамка {lines[0]}")
-        source = (labels / f"{parent}.txt").read_text(encoding="utf-8").splitlines()
-        check(cls in {"0", "1"} and any(row.split()[:1] == [cls] for row in source),
-              f"{key}: класс {cls} отсутствует на исходном кадре {parent}")
-
-
 def aod4():
     files, tasks = task_files("image")
-    files.extend(READY / name for name in ("real_split.csv", "synthetic.csv", "manual_audit.csv"))
-    real = read_csv(READY / "real_split.csv")
-    synthetic = read_csv(READY / "synthetic.csv")
-    audit = read_csv(READY / "manual_audit.csv")
+    synthetic_dir = DATA / "synthetic/aod4/full"
+    scenarios_dir = READY / "scenarios"
+    split_file = READY / "real_split.csv"
+    audit_file = READY / "manual_audit.csv"
+    manifest_file = synthetic_dir / "metadata.csv"
+    summary_file = scenarios_dir / "summary.csv"
+    files.extend([split_file, audit_file, manifest_file, summary_file])
+    real = read_csv(split_file)
+    audit = read_csv(audit_file)
+    synthetic = read_csv(manifest_file)
+    summary = read_csv(summary_file)
     folds = {row["id"]: int(row["fold"]) for row in real}
-    parents = {row["id"]: row["parent"] for row in synthetic}
     human = {"H_" + Path(row["file"]).stem for row in audit if row["accepted"] == "True"}
-    check(len(folds) == len(real) == len({row["sha"] for row in real}), "Повтор кадра AOD-4")
-    check(len(parents) == len(synthetic), "Повтор ID в synthetic.csv")
-    check(len(human) == 103, "Ожидалось 103 принятых фотографий H")
-    check(set(parents.values()) <= set(folds), "Неизвестный источник в synthetic.csv")
-    names = {str(t["sample_id"]): t["file_name"] for t in tasks}
-    check(names == {r["sample_id"]: r["file"] for r in audit}, "Аудит и задания не совпадают")
-    nikita = indexed("image", "nikita")
-    accepted = {int(row["sample_id"]) for row in audit if row["accepted"] == "True"}
-    agreed = {int(row["sample_id"]) for row in audit if not row["reason"]}
-    sources = []
-    pending = []
-    for task in tasks:
-        sid = task["sample_id"]
-        meta = nikita[sid].get("meta", {})
-        sources.append(dict(
-            task, accepted_by_boxes=sid in agreed,
-            requires_human_review=meta.get("requires_human_review", ""),
-            human_reviewed=meta.get("human_reviewed", ""),
-            annotation_origin=meta.get("annotation_origin", ""),
-        ))
-        if sid in accepted and meta.get("requires_human_review"):
-            pending.append(sid)
-    pending.sort()
-    pending_ids = ", ".join(map(str, pending))
-    if len(pending) > 1 and pending[-1] - pending[0] + 1 == len(pending):
-        pending_ids = f"{pending[0]}–{pending[-1]}"
-    review_note = (f"Ожидают проверки: {pending_ids}." if pending else "Нет снимков с открытым запросом проверки.")
+    sources = {row["image_id"]: row for row in synthetic}
+    check(len(folds) == len(real) == 3000, "Expected 3000 distinct original frames")
+    check(len(human) == len(audit) == 103, "Expected 103 accepted manual photos")
+    check(len(sources) == len(synthetic) == 3000, "Expected 3000 distinct synthetic frames")
+    check({str(t["sample_id"]): t["file_name"] for t in tasks} ==
+          {row["sample_id"]: row["file"] for row in audit}, "Manual audit and tasks differ")
+
     groups = {}
+    originals = {row["id"]: row for row in real}
     for row in real:
-        group, fold = row["group"], row["fold"]
-        check(groups.setdefault(group, fold) == fold, f"Группа {group} попала в разные фолды")
+        check(groups.setdefault(row["group"], row["fold"]) == row["fold"],
+              "An original source group appears in more than one fold")
+    for row in synthetic:
+        original = originals[row["source_id"]]
+        check(original["fold"] != "0" and (original["group"], original["fold"]) ==
+              (row["source_group"], row["fold"]), f"Invalid synthetic source for {row['image_id']}")
+    check(sum(row["folder"] == "augmented" for row in synthetic) == 750
+          and sum(row["folder"] == "generated" for row in synthetic) == 2250,
+          "Expected 750 augmentations and 2250 generated scenes")
 
-    # Берём только идентификаторы из списков, даже если на диске остались старые файлы.
-    selected = set()
-    for fold in range(6):
-        tag = f"fold{fold}" if fold else "final"
-        parts = {}
-        for role in ("R", "H", "S", "C", "eval", "small_R", "small_S"):
-            path = READY / "lists" / f"{tag}_{role}.txt"
-            files.append(path)
-            ids = path.read_text(encoding="utf-8").splitlines()
-            check(ids and len(ids) == len(set(ids)), f"Пустой список или повторы в {path}")
-            parts[role] = set(ids)
-            selected.update(ids)
-        train = {key for key, n in folds.items() if n > 0 and n != fold}
-        check(parts["R"] == train, f"{tag} — неверный состав обучения")
-        check(parts["eval"] == {k for k, n in folds.items() if n == fold}, f"{tag} — неверная проверка")
-        check(parts["H"] == human, f"{tag} — проверьте ручную разметку")
-        check(len(parts["S"]) == 3000 and parts["S"] <= parents.keys(),
-              f"{tag} — ожидается 3 000 сцен из synthetic.csv")
-        check(parts["C"] <= parts["S"] and len(parts["C"]) == len(human), f"{tag} — неверный контроль")
-        check(parts["small_R"] <= train and len(parts["small_R"]) == 200, f"{tag} — малая выборка")
-        check(len(parts["small_S"]) == len(human) and parts["small_S"] <= parents.keys() and
-              {parents[k] for k in parts["small_S"]} <= parts["small_R"], f"{tag} — источники малой серии")
-        check({parents[k] for k in parts["S"]} <= train, f"{tag} — утечка через аугментацию")
-    check(selected == set(folds) | human | set(parents), "Списки AOD-4 расходятся с таблицами")
-    for key in sorted(selected):
-        check(re.fullmatch(r"[RS]\d+|H_IMG_(BIRD|DRONE)_\d+", key), f"Неизвестный ID {key}")
+    parts = {f"fold{i}": i for i in range(1, 6)} | {"final": 0}
+    names = {row["scenario"] for row in summary}
+    check(len(names) == 6 and len(summary) == 36 and
+          {(row["scenario"], row["split"]) for row in summary} ==
+          {(name, split) for name in names for split in parts},
+          "Expected six scenarios with five folds and a final split")
+
+    def listed(path):
+        ids = [Path(line).stem for line in path.read_text(encoding="utf-8").splitlines()]
+        check(len(ids) == len(set(ids)), f"Duplicate image in {path}")
+        return set(ids)
+
+    for row in summary:
+        split = row["split"]
+        fold = parts[split]
+        folder = scenarios_dir / row["scenario"] / split
+        evaluation_name = "test" if fold == 0 else "val"
+        train = listed(folder / "train.txt")
+        evaluation = listed(folder / f"{evaluation_name}.txt")
+        check(train <= folds.keys() | human | sources.keys(), f"Unknown frame in {folder}")
+        check(evaluation == {key for key, value in folds.items() if value == fold},
+              f"Incorrect evaluation split in {folder}")
+        check(train & folds.keys() == {key for key, value in folds.items() if value not in {0, fold}},
+              f"Incorrect original training split in {folder}")
+        check(len(train) == int(row["train"]) and len(train & human) == int(row["manual"]),
+              f"Wrong training size in {folder}")
+        check(all(int(sources[key]["fold"]) != fold for key in train & sources.keys()),
+              f"Synthetic data leaks into evaluation in {folder}")
+
+    for key in sorted(folds.keys() | human):
         files.extend([READY / "images" / f"{key}.jpg", READY / "labels" / f"{key}.txt"])
-    check_scenes(parents)
+    for key, row in sources.items():
+        folder = synthetic_dir / row["folder"]
+        files.extend([folder / "images" / f"{key}.jpg", folder / "labels" / f"{key}.txt"])
+    files.extend(sorted((READY / "lists").glob("*_H.txt")))
 
-    description = f"""# AOD-4. Детекция птиц и дронов
+    description = """# AOD-4. Current YOLO26n series
 
-В aod_ready/images и aod_ready/labels лежат {len(selected)} пар JPG и TXT.
-Строка YOLO содержит класс (0 — птица, 1 — дрон), центр X и Y, ширину и высоту
-в долях кадра. Имя без расширения служит ID.
+The archive contains 3,000 original frames, 103 double-annotated manual photos
+and 3,000 synthetic frames. YOLO labels use class 0 for birds and 1 for drones.
+The real_split.csv manifest fixes five validation folds and the held-out test.
+The synthetic metadata records the source image, group, fold and method.
 
-* R — {len(real)} кадров из [AOD 4](https://data.mendeley.com/datasets/cd5z895tr2/1)
-  (Vama Soni, Dhruval Shah, Jeel Joshi, 2024, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
-  Отобраны кадры с птицами и дронами, изображения пересохранены в JPEG,
-  рамки COCO переведены в YOLO. В real_split.csv указаны исходное имя, SHA-256
-  исходного файла, группа и номер фолда. Нулевой фолд оставлен для теста.
-* H — автоматический отбор по совпадению классов, числа и расположения рамок.
-  В него вошли {len(human)} из {len(audit)} фотографий. {review_note}
-  Ещё {len(audit) - len(human)} снимков
-  исключены из-за расхождений в разметке. Причины указаны в manual_audit.csv.
-  К имени файла добавлен префикс H_, координаты совпавших рамок усреднены.
-  В manual_sources.csv для каждого sample_id приведены источник, автор и лицензия.
-  Столбец accepted_by_boxes показывает только результат автоматического отбора.
-  Поля requires_human_review, human_reviewed и annotation_origin перенесены из meta в экспорте
-  Никиты. Пустое поле означает отсутствие записи в исходных метаданных.
-  Исходные ответы Егора Белехова и Никиты Смирнова находятся в data/annotations,
-  задания Label Studio — в data/tasks. В заданиях сохранены пути к оригиналам проекта.
-* S — {len(synthetic)} сцен для всех разбиений вместе. В synthetic.csv записаны источник и seed.
-  На каждой сцене 320 × 320 одна рамка. Класс объекта сохранён с исходной фотографии.
-
-В lists для каждого фолда и final берите отдельные списки.
-Малая серия использует 200 кадров small_R и добавки H, small_S по 103 кадра или обе сразу.
-Полная серия использует R отдельно и вместе с 3 000 сцен S. C оставлен для совместимости.
-Файл eval содержит валидацию для фолда или тест для final. Списки фолдов пересекаются.
+Extract the archive into the project root and run
+python scripts/prepare_aod4_scenarios.py to write machine-local YOLO paths.
+No training runs, weights or plots are required to rebuild the scenario lists.
 """
-    return files, {
-        "README.md": description.encode(),
-        "aod_ready/manual_sources.csv": table(
-            sources, "sample_id file_name author source_url license image_sha256 "
-            "accepted_by_boxes requires_human_review human_reviewed annotation_origin",
-        ),
-    }
+    return files, {"README.md": description.encode("utf-8")}
 
 
 def rureviews():

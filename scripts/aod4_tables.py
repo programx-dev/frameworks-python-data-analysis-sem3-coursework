@@ -8,10 +8,10 @@ import pandas as pd
 from openpyxl import Workbook, load_workbook
 
 if __package__:
-    from .aod4_saved_metrics import load_saved_metrics
+    from .aod4_saved_metrics import HISTORICAL_REVISION, load_saved_metrics
     from .workbook import sheet
 else:
-    from aod4_saved_metrics import load_saved_metrics
+    from aod4_saved_metrics import HISTORICAL_REVISION, load_saved_metrics
     from workbook import sheet
 
 
@@ -39,8 +39,9 @@ AREAS = [("area_q25_pct", "25-й процентиль", 19, AREA),
 def read(name):
     path = OUT / f"{name}.csv"
     if not path.is_file():
-        source = "EDA_AOD4" if name == "raw_resolution" else "previous/03_AOD4_Analysis"
-        raise FileNotFoundError(f"Нет {path}. Выполните notebooks/aod4/{source}.ipynb")
+        raise FileNotFoundError(
+            f"Нет {path}. Исторический AOD4.xlsx воспроизводится из ревизии {HISTORICAL_REVISION}"
+        )
     return pd.read_csv(path)
 
 

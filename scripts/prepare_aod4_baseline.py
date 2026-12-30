@@ -10,12 +10,13 @@ from aod4 import COCO, SPLITS, ensure_aod4
 
 ROOT = Path(__file__).resolve().parents[1]
 READY = ROOT / "aod_ready"
+SPLIT_MANIFEST = ROOT / "data/aod4/real_split.csv"
 SCENARIO = READY / "scenarios" / "01_baseline"
 CLASSES = {"bird": 0, "drone": 1}
 
 
 def real_records():
-    with (READY / "real_split.csv").open(newline="", encoding="utf-8") as file:
+    with SPLIT_MANIFEST.open(newline="", encoding="utf-8") as file:
         records = list(csv.DictReader(file))
     counts = Counter(int(row["fold"]) for row in records)
     if counts != {0: 600, **dict.fromkeys(range(1, 6), 480)}:
@@ -97,6 +98,11 @@ def write_lists(folder, train, evaluation, final=False):
 def main():
     records = real_records()
     raw = ensure_aod4(ROOT)
+    READY.mkdir(exist_ok=True)
+    split = READY / "real_split.csv"
+    if split.exists() and split.read_bytes().splitlines() != SPLIT_MANIFEST.read_bytes().splitlines():
+        raise ValueError(f"{split} differs from the fixed experiment split")
+    copyfile(SPLIT_MANIFEST, split)
     for name in ("images", "labels"):
         (READY / name).mkdir(parents=True, exist_ok=True)
     for split in SPLITS:
